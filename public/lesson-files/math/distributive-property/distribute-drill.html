@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Distribute it — drill</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500..900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
+<link rel="stylesheet" href="/lesson-kit/lesson.css" />
+<style>
+  body.embedded .wrap { padding-top: 12px; padding-bottom: 12px; }
+  body.embedded .head { display: none; }
+  .levels { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  .lv { font: 700 13px var(--font-display); padding: 8px 12px; border: 1.5px solid var(--ink); border-radius: 999px; background: #fff; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+  .lv[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .lv .star { color: #c9c4b6; } .lv .star.on { color: #d79a00; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 0 0 10px; font-size: 14px; color: var(--mute); }
+  .bar b { color: var(--ink); font-family: var(--font-mono); }
+  .mode { display: inline-flex; border: 1.5px solid var(--ink); border-radius: 999px; overflow: hidden; }
+  .mode button { font: 600 13px var(--font-body); padding: 6px 12px; border: 0; background: #fff; cursor: pointer; }
+  .mode button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .prob { padding: 16px 18px 18px; }
+  .ask { font: 700 13px var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); margin: 0 0 4px; }
+  .exprwrap { position: relative; padding: 64px 4px 6px; overflow-x: auto; }
+  .expr { display: inline-flex; flex-wrap: nowrap; align-items: baseline; gap: 2px; font: 800 clamp(26px, 5.4vw, 42px)/1.15 var(--font-display); letter-spacing: -.01em; white-space: nowrap; position: relative; z-index: 1; }
+  .tok { font: inherit; letter-spacing: inherit; border: 2px solid transparent; background: none; color: var(--ink); border-radius: 10px; padding: 0 5px; cursor: pointer; line-height: 1.15; }
+  .tok:hover { background: var(--paper-2); }
+  .tok:focus-visible { outline: 3px solid var(--paper-3); }
+  .tok.mult { color: var(--acc); cursor: default; }
+  .tok.mult:hover { background: none; }
+  .tok.active-g { border-color: var(--paper-3); border-style: dashed; }
+  .tok.hit { background: #fbe9e1; border-color: var(--acc); }
+  .tok.done { color: var(--mute); }
+  .tok.nope { animation: shake .35s; }
+  @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+  .paren, .op { color: var(--ink-2); padding: 0 1px; }
+  svg.arrows { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; z-index: 0; }
+  .say { min-height: 1.5em; margin: 6px 0 0; font-size: 15px; }
+  .say.ok { color: var(--ok); font-weight: 600; } .say.bad { color: var(--bad); }
+  .rows { display: grid; gap: 8px; margin: 12px 0 0; }
+  .row-p { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--paper); }
+  .row-p .f { font: 700 19px var(--font-mono); min-width: 140px; }
+  .row-p input { width: 130px; font: 600 18px var(--font-mono); }
+  .row-p.right { border-color: var(--ok); background: #eef6f0; }
+  .row-p.right input { border-color: var(--ok); }
+  .row-p.wrong input { border-color: var(--bad); }
+  .row-p .fb { font-size: 14px; flex: 1 1 200px; }
+  .row-p.right .fb { color: var(--ok); font-weight: 600; }
+  .row-p.wrong .fb { color: var(--bad); }
+  .final { margin: 12px 0 0; padding: 12px 14px; border: 1.5px dashed var(--ink); border-radius: 10px; background: #fff; }
+  .final .eqline { font: 700 20px var(--font-mono); overflow-x: auto; white-space: nowrap; }
+  .final input { width: min(320px, 100%); font: 600 18px var(--font-mono); }
+  .done-line { margin: 12px 0 0; padding: 12px 14px; border: 1.5px solid var(--ok); border-radius: 10px; background: #eef6f0; font: 700 20px var(--font-mono); color: var(--ink); overflow-x: auto; white-space: nowrap; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; align-items: center; }
+  .tip { margin: 12px 2px 0; font-size: 14px; color: var(--mute); }
+  kbd { font-size: 12px; }
+</style>
+</head>
+<body class="math">
+<div class="wrap">
+  <div class="head">
+    <p class="kicker">Math · Distributive property · Drill</p>
+    <h1>Distribute it</h1>
+    <p class="lede">Every arrow is a multiplication. Tap every term the outside number hits, type each product, and the answer builds itself. Five clean ones in a row earns a level's star. Nothing here is recorded.</p>
+  </div>
+
+  <div class="levels" id="levels" role="group" aria-label="Level"></div>
+  <div class="bar">
+    <span>Streak <b id="streak">0</b> / 5 · Solved <b id="solved">0</b></span>
+    <span class="mode" role="group" aria-label="How to answer">
+      <button type="button" data-mode="arrows" aria-pressed="true">Arrows, one product at a time</button>
+      <button type="button" data-mode="fast" aria-pressed="false">Fast: type the answer</button>
+    </span>
+  </div>
+
+  <div class="card pop prob" id="prob">
+    <p class="ask" id="ask"></p>
+    <div class="exprwrap" id="exprwrap">
+      <svg class="arrows" id="arrows" aria-hidden="true"></svg>
+      <div class="expr" id="expr"></div>
+    </div>
+    <p class="say" id="say" aria-live="polite"></p>
+    <div id="work"></div>
+    <div class="actions" id="actions"></div>
+  </div>
+  <p class="tip">Type answers like <code>-6x</code>, <code>15</code> or <code>x^2</code>. A minus can be <kbd>-</kbd>. <kbd>Enter</kbd> checks, and moves on when you're done.</p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  try { if (window.frameElement && window.frameElement.closest('.md-embed')) document.body.classList.add('embedded'); } catch (e) { /* show everything */ }
+
+  const $ = (id) => document.getElementById(id);
+  const MINUS = '−';
+  const STORE = 'yabc:drill:distributive-property';
+  const LEVELS = [
+    { n: 1, name: 'Plus inside', ask: 'Distribute. Everything is positive.' },
+    { n: 2, name: 'Minus inside', ask: 'Distribute. The minus belongs to the term after it.' },
+    { n: 3, name: 'Negative outside', ask: 'Distribute. The outside number is negative — watch every sign.' },
+    { n: 4, name: 'Invisible −1', ask: 'A minus in front of parentheses is −1. Distribute it.' },
+    { n: 5, name: 'Then combine', ask: 'Distribute every group, then combine like terms.' },
+    { n: 6, name: 'Challenge', ask: 'Fractions, decimals, and x on the outside.' },
+  ];
+
+  /* ---------- numbers and terms ----------
+     A term is { c, p }: coefficient c times x^p (p = 0, 1 or 2). */
+  const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  const T = (c, p, show) => ({ c: r3(c), p: p || 0, show });
+  const num = (v) => String(r3(Math.abs(v)));
+  const varPart = (p) => (p === 0 ? '' : p === 1 ? 'x' : 'x²');
+  function mono(t, opts) {                       // "−6x", "15", "x²", "½"
+    opts = opts || {};
+    const neg = t.c < 0;
+    const mag = t.show ? t.show : (t.p > 0 && Math.abs(t.c) === 1 ? '' : num(t.c));
+    return (neg ? MINUS : (opts.plus ? '+' : '')) + mag + varPart(t.p);
+  }
+  const multText = (m) => (m.p === 0 && Math.abs(m.c) === 1 && !m.show ? (m.c < 0 ? MINUS : '') : mono(m));   // "−(" not "−1("
+  const factor = (t) => (t.c < 0 ? '(' + mono(t) + ')' : mono(t));   // for "−3 · (−5)"
+  const times = (a, b) => T(a.c * b.c, a.p + b.p);
+  function joinTerms(list) {                     // "−6x + 15 − 4x"
+    if (!list.length) return '0';
+    return list.map((t, i) => (i === 0 ? mono(t) : (t.c < 0 ? ' ' + MINUS + ' ' : ' + ') + mono(Object.assign({}, t, { c: Math.abs(t.c) })))).join('');
+  }
+  function combine(list) {
+    const by = new Map();
+    list.forEach((t) => by.set(t.p, r3((by.get(t.p) || 0) + t.c)));
+    return [2, 1, 0].filter((p) => by.has(p) && by.get(p) !== 0).map((p) => T(by.get(p), p));
+  }
+
+  /* parse what a student typed: one term, or (fast mode / combine) a sum of terms */
+  function clean(s) { return String(s || '').replace(/[−–]/g, '-').replace(/[·×*]/g, '').replace(/²/g, '^2').replace(/\s+/g, '').toLowerCase(); }
+  const TERM = /^([+-]?)(\d+\.?\d*|\.\d+)?(?:\/(\d+\.?\d*))?(x(?:\^(\d))?)?(?:\/(\d+\.?\d*))?$/;
+  function parseTerm(s) {
+    const m = TERM.exec(s);
+    if (!m || (!m[2] && !m[4])) return null;
+    let c = m[2] ? Number(m[2]) : 1;
+    if (m[3]) c /= Number(m[3]);
+    if (m[6]) c /= Number(m[6]);
+    if (m[1] === '-') c = -c;
+    const p = m[4] ? (m[5] ? Number(m[5]) : 1) : 0;
+    if (!Number.isFinite(c) || p > 2) return null;
+    return T(c, p);
+  }
+  function parseSum(s) {
+    const t = clean(s);
+    if (!t || /[^0-9x.^\/+-]/.test(t) || /[+-]{2}|[+-]$/.test(t)) return null;
+    const chunks = t.match(/[+-]?[^+-]+/g);
+    if (!chunks || chunks.join('') !== t) return null;
+    const out = [];
+    for (const ch of chunks) { const term = parseTerm(ch); if (!term) return null; out.push(term); }
+    return out;
+  }
+  const sameTerm = (a, b) => a && b && a.p === b.p && Math.abs(a.c - b.c) < 1e-9;
+  function samePoly(a, b) {
+    const A = combine(a), B = combine(b);
+    return A.length === B.length && A.every((t, i) => sameTerm(t, B[i]));
+  }
+  const isSimplified = (list) => new Set(list.map((t) => t.p)).size === list.length && list.every((t) => t.c !== 0);
+
+  /* ---------- problems ----------
+     parts: [{ kind: 't', t } | { kind: 'g', mult, items: [t, …], right }] */
+  const G = (mult, items, right) => ({ kind: 'g', mult, items, right: !!right });
+  const K = (t) => ({ kind: 't', t });
+  const nz = (a, b) => { let v = 0; while (!v) v = ri(a, b); return v; };
+  function make(level) {
+    const a = ri(2, 9), b = pick([1, 1, 2, 3, 4, 5]), c = ri(1, 9), d = ri(1, 9);
+    switch (level) {
+      case 1: return pick([
+        () => [G(T(a), [T(b, 1), T(c)])],
+        () => [G(T(a), [T(c), T(b, 1)])],
+        () => [G(T(a), [T(b, 1), T(c)], true)],
+      ])();
+      case 2: return pick([
+        () => [G(T(a), [T(b, 1), T(-c)])],
+        () => [G(T(a), [T(c), T(-b, 1)])],
+        () => [G(T(a), [T(b, 1), T(-c)], true)],
+      ])();
+      case 3: return pick([
+        () => [G(T(-a), [T(b, 1), T(c)])],
+        () => [G(T(-a), [T(b, 1), T(-c)])],
+        () => [G(T(-a), [T(c), T(-b, 1)])],
+      ])();
+      case 4: return pick([
+        () => [G(T(-1), [T(b, 1), T(c)])],
+        () => [G(T(-1), [T(b, 1), T(-c)])],
+        () => [G(T(-1), [T(c), T(-b, 1)])],
+        () => [G(T(-1), [T(-b, 1), T(-c)])],
+      ])();
+      case 5: return pick([
+        () => [G(T(a), [T(b, 1), T(c)]), K(T(nz(-6, 6), 1))],
+        () => [G(T(a), [T(b, 1), T(-c)]), K(T(nz(-12, 12)))],
+        () => [K(T(ri(10, 30))), G(T(-a), [T(1, 1), T(c)])],
+        () => [G(T(ri(2, 5)), [T(1, 1), T(c)]), G(T(ri(2, 5)), [T(1, 1), T(-d)])],
+        () => [G(T(ri(2, 5)), [T(b, 1), T(-c)]), G(T(-ri(2, 5)), [T(1, 1), T(d)])],
+        () => [K(T(nz(1, 5), 1)), G(T(-ri(2, 6)), [T(b, 1), T(-c)])],
+      ])();
+      default: return pick([
+        () => [G(T(1, 1), [T(1, 1), T(c)])],
+        () => [G(T(ri(2, 4), 1), [T(b, 1), T(-c)])],
+        () => [G(T(-1, 1), [T(1, 1), T(-c)])],
+        () => [G(T(0.5, 0, '½'), [T(2 * ri(1, 5), 1), T(2 * ri(1, 6))])],
+        () => [G(T(0.5, 0, '0.5'), [T(2 * ri(1, 4), 1), T(-2 * ri(1, 6))])],
+        () => [G(T(1.5, 0, '1.5'), [T(2 * ri(1, 3), 1), T(2 * ri(1, 5))])],
+        () => [G(T(-0.5, 0, '½'), [T(2 * ri(1, 4), 1), T(-2 * ri(1, 5))])],
+      ])();
+    }
+  }
+
+  /* ---------- state ---------- */
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch (e) { saved = {}; }
+  const S = {
+    level: Number(new URLSearchParams(location.search).get('level')) || saved.level || 1,
+    mode: saved.mode || 'arrows',
+    stars: saved.stars || {},
+    streak: 0, solved: 0,
+    P: null,
+  };
+  if (!(S.level >= 1 && S.level <= 6)) S.level = 1;
+  function persist() { try { localStorage.setItem(STORE, JSON.stringify({ level: S.level, mode: S.mode, stars: S.stars })); } catch (e) { /* private mode */ } }
+
+  function newProblem() {
+    const parts = make(S.level);
+    const groups = parts.map((p, i) => (p.kind === 'g' ? i : -1)).filter((i) => i >= 0);
+    const expanded = [];
+    parts.forEach((p) => { if (p.kind === 't') expanded.push(p.t); else p.items.forEach((it) => expanded.push(times(p.mult, it))); });
+    const final = combine(expanded);
+    S.P = {
+      parts, groups, expanded, final,
+      needsCombine: !isSimplified(expanded),
+      g: 0,                                            // which group we're on (index into groups)
+      hit: parts.map((p) => (p.kind === 'g' ? p.items.map(() => false) : null)),
+      prod: parts.map((p) => (p.kind === 'g' ? p.items.map(() => ({ val: '', ok: false, tries: 0, msg: '' })) : null)),
+      stage: S.mode === 'fast' ? 'fast' : 'tap',      // tap → products → combine → done | fast → done
+      wrong: 0, helped: false, fastVal: '', finalVal: '', msg: '', msgKind: '',
+    };
+    render();
+    focusFirst();
+  }
+
+  /* ---------- drawing ---------- */
+  function exprHtml() {
+    const P = S.P, activeG = P.groups[P.g];
+    let h = '';
+    P.parts.forEach((part, i) => {
+      if (part.kind === 't') {
+        const t = part.t;
+        h += `<button type="button" class="tok term" data-term="${i}">${i === 0 ? mono(t) : (t.c < 0 ? MINUS + ' ' : '+ ') + mono(Object.assign({}, t, { c: Math.abs(t.c) }))}</button>`;
+        return;
+      }
+      const m = part.mult, active = i === activeG && P.stage === 'tap';
+      const multTxt = i === 0 || m.c < 0 ? multText(m) : '+ ' + multText(m);
+      const multTok = `<span class="tok mult" data-mult="${i}">${multTxt}</span>`;
+      const items = part.items.map((it, j) => {
+        const txt = j === 0 ? mono(it) : (it.c < 0 ? MINUS + ' ' : '+ ') + mono(Object.assign({}, it, { c: Math.abs(it.c) }));
+        const cls = ['tok', 'item', P.hit[i][j] ? 'hit' : '', active ? 'active-g' : '', P.stage !== 'tap' || i < activeG ? 'done' : ''].join(' ');
+        return `<button type="button" class="${cls}" data-g="${i}" data-i="${j}" aria-pressed="${P.hit[i][j]}">${txt}</button>`;
+      }).join('');
+      if (part.right) h += `<span class="paren">(</span>${items}<span class="paren">)</span><span class="op">·</span>${multTok}`;
+      else h += `${multTok}<span class="paren">(</span>${items}<span class="paren">)</span>`;
+    });
+    return h;
+  }
+  function drawArrows() {
+    const P = S.P, svg = $('arrows'), wrap = $('exprwrap');
+    const box = wrap.getBoundingClientRect();
+    svg.setAttribute('width', wrap.scrollWidth); svg.setAttribute('height', wrap.scrollHeight);
+    let h = '<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b5471f"/></marker>'
+      + '<marker id="ahd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9b968a"/></marker></defs>';
+    P.parts.forEach((part, i) => {
+      if (part.kind !== 'g') return;
+      const mEl = wrap.querySelector(`[data-mult="${i}"]`);
+      if (!mEl) return;
+      const mr = mEl.getBoundingClientRect();
+      const x1 = mr.left - box.left + wrap.scrollLeft + mr.width / 2, y1 = mr.top - box.top + 4;
+      const live = i === P.groups[P.g] && P.stage === 'tap';
+      part.items.forEach((_, j) => {
+        if (!P.hit[i][j]) return;
+        const ir = wrap.querySelector(`[data-g="${i}"][data-i="${j}"]`).getBoundingClientRect();
+        const x2 = ir.left - box.left + wrap.scrollLeft + ir.width / 2, y2 = ir.top - box.top + 4;
+        const lift = Math.min(58, 26 + Math.abs(x2 - x1) * 0.18);
+        h += `<path d="M${x1},${y1} C${x1},${y1 - lift} ${x2},${y2 - lift} ${x2},${y2 - 2}" fill="none" stroke="${live ? '#b5471f' : '#9b968a'}" stroke-width="2.5" marker-end="url(#${live ? 'ah' : 'ahd'})"/>`;
+      });
+    });
+    svg.innerHTML = h;
+  }
+
+  function productRows() {
+    const P = S.P;
+    let h = '<div class="rows">';
+    const upto = P.stage === 'products' ? P.g : P.stage === 'tap' ? P.g - 1 : Infinity;
+    P.groups.forEach((gi, k) => {
+      if (k > upto) return;
+      const part = P.parts[gi];
+      part.items.forEach((it, j) => {
+        const r = P.prod[gi][j];
+        const st = r.ok ? 'right' : r.msg ? 'wrong' : '';
+        h += `<div class="row-p ${st}"><span class="f">${factor(part.mult)} · ${factor(it)} =</span>`
+          + `<input type="text" inputmode="text" autocomplete="off" spellcheck="false" data-pg="${gi}" data-pi="${j}" value="${r.val.replace(/"/g, '&quot;')}" ${r.ok || k < P.g || P.stage !== 'products' ? 'disabled' : ''} aria-label="${factor(part.mult)} times ${factor(it)}" />`
+          + `<span class="fb">${r.ok ? '✓' : r.msg}</span></div>`;
+      });
+    });
+    return h + '</div>';
+  }
+
+  function render() {
+    const P = S.P, lv = LEVELS[S.level - 1];
+    $('levels').innerHTML = LEVELS.map((l) => `<button type="button" class="lv" data-lv="${l.n}" aria-pressed="${l.n === S.level}">${l.n} · ${l.name} <span class="star${S.stars[l.n] ? ' on' : ''}" aria-label="${S.stars[l.n] ? 'star earned' : 'no star yet'}">★</span></button>`).join('');
+    $('streak').textContent = S.streak; $('solved').textContent = S.solved;
+    document.querySelectorAll('.mode button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode)));
+    $('ask').textContent = `Level ${lv.n} · ${lv.ask}`;
+    $('expr').innerHTML = exprHtml();
+
+    let work = '', act = '';
+    if (P.stage === 'tap') {
+      const gi = P.groups[P.g], m = P.parts[gi].mult;
+      if (P.g > 0) work = productRows();
+      if (!P.msg) { P.msg = `Tap every term the ${mono(m)} multiplies.`; P.msgKind = ''; }
+      act = `<button type="button" class="btn sm" data-act="show">Show me</button>`;
+    } else if (P.stage === 'products') {
+      work = productRows();
+      act = `<button type="button" class="btn sm ink" data-act="check">Check</button><button type="button" class="btn sm" data-act="show">Show me</button>`;
+    } else if (P.stage === 'combine') {
+      work = productRows() + `<div class="final"><p style="margin:0 0 6px">All the products, written out:</p><div class="eqline">${joinTerms(P.expanded)}</div>`
+        + `<p style="margin:10px 0 6px">Now combine like terms. Type the simplified answer:</p><input type="text" id="final" autocomplete="off" spellcheck="false" value="${P.finalVal.replace(/"/g, '&quot;')}" aria-label="Simplified answer" /></div>`;
+      act = `<button type="button" class="btn sm ink" data-act="checkfinal">Check</button><button type="button" class="btn sm" data-act="show">Show me</button>`;
+    } else if (P.stage === 'fast') {
+      work = `<div class="final"><p style="margin:0 0 6px">Type the answer${P.needsCombine ? ', simplified' : ''}:</p><input type="text" id="fast" autocomplete="off" spellcheck="false" value="${P.fastVal.replace(/"/g, '&quot;')}" aria-label="Your answer" /></div>`;
+      act = `<button type="button" class="btn sm ink" data-act="checkfast">Check</button><button type="button" class="btn sm" data-act="toarrows">Use the arrows</button><button type="button" class="btn sm" data-act="show">Show me</button>`;
+    } else if (P.stage === 'done') {
+      work = (S.mode === 'arrows' || P.helped ? productRows() : '') + `<div class="done-line">${exprText()} = ${joinTerms(P.final)}</div>`;
+      act = `<button type="button" class="btn sm ink" data-act="next" id="next">Next problem →</button>`;
+    }
+    $('work').innerHTML = work;
+    $('actions').innerHTML = act;
+    $('say').className = 'say' + (P.msgKind ? ' ' + P.msgKind : '');
+    $('say').textContent = P.msg;
+    requestAnimationFrame(() => { fitExpr(); drawArrows(); });
+  }
+  /* a long expression on a phone: shrink it to fit instead of hiding the end */
+  function fitExpr() {
+    const e = $('expr'), w = $('exprwrap');
+    e.style.fontSize = '';
+    const avail = w.clientWidth - 10;
+    if (e.scrollWidth > avail) e.style.fontSize = Math.max(16, Math.floor(parseFloat(getComputedStyle(e).fontSize) * avail / e.scrollWidth)) + 'px';
+  }
+  function exprText() {
+    return S.P.parts.map((part, i) => {
+      if (part.kind === 't') { const t = part.t; return i === 0 ? mono(t) : (t.c < 0 ? ' ' + MINUS + ' ' : ' + ') + mono(Object.assign({}, t, { c: Math.abs(t.c) })); }
+      const m = part.mult, inner = '(' + joinTerms(part.items) + ')';
+      if (part.right) return inner + ' · ' + mono(m);
+      if (i === 0) return multText(m) + inner;
+      return (m.c < 0 ? ' ' + MINUS + ' ' : ' + ') + multText(Object.assign({}, m, { c: Math.abs(m.c) })) + inner;
+    }).join('');
+  }
+  function focusFirst() {
+    const P = S.P;
+    requestAnimationFrame(() => {
+      let f = null;
+      if (P.stage === 'products') f = document.querySelector('.row-p input:not([disabled])');
+      else if (P.stage === 'combine') f = $('final');
+      else if (P.stage === 'fast') f = $('fast');
+      else if (P.stage === 'done') f = $('next');
+      else f = document.querySelector('.tok.item.active-g:not(.hit)');
+      if (f) f.focus({ preventScroll: true });
+    });
+  }
+  function say(msg, kind) { S.P.msg = msg; S.P.msgKind = kind || ''; }
+
+  /* ---------- feedback on one product ---------- */
+  const signWord = (v) => (v < 0 ? 'negative' : 'positive');
+  function productFeedback(want, given, mult, item) {
+    if (given === undefined) return 'Fill this one in.';
+    if (!given) return 'Type one term, like ' + mono(T(-6, 1)) + ' or 15.';
+    if (sameTerm(want, given)) return '';
+    if (want.p !== given.p) {
+      if (want.p === 2) return 'x times x is x². Type it as x^2.';
+      if (want.p === 1 && given.p === 0) return 'This one keeps its x: a number times an x-term is an x-term.';
+      if (want.p === 0 && given.p >= 1) return 'No x here: a number times a plain number is a plain number.';
+      return 'Check the x part.';
+    }
+    if (Math.abs(Math.abs(want.c) - Math.abs(given.c)) < 1e-9) return `Check the sign: ${signWord(mult.c)} × ${signWord(item.c)} is ${signWord(want.c)}.`;
+    return `Multiply the numbers: ${num(mult.c)} × ${num(item.c)} = ?` + (Math.sign(want.c) !== Math.sign(given.c) ? ` And the sign: ${signWord(mult.c)} × ${signWord(item.c)} is ${signWord(want.c)}.` : '');
+  }
+
+  /* ---------- actions ---------- */
+  function tap(gi, j, el) {
+    const P = S.P;
+    if (P.stage !== 'tap') return;
+    const active = P.groups[P.g];
+    if (gi !== active) {
+      el.classList.add('nope'); setTimeout(() => el.classList.remove('nope'), 400);
+      say(gi < active ? 'That group is done. Stay with the group that is outlined.' : `One group at a time. The ${mono(P.parts[active].mult)} doesn't reach that term — it has its own outside number.`, 'bad');
+      render(); return;
+    }
+    P.hit[gi][j] = !P.hit[gi][j];
+    if (P.hit[gi].every(Boolean)) {
+      P.stage = 'products';
+      say(`Good — every term inside. Now multiply along each arrow.`, 'ok');
+    } else say(`Keep going: the ${mono(P.parts[gi].mult)} multiplies every term inside.`, '');
+    render(); focusFirst();
+  }
+  function tapTerm(i, el) {
+    const P = S.P;
+    if (P.stage !== 'tap') return;
+    el.classList.add('nope'); setTimeout(() => el.classList.remove('nope'), 400);
+    const m = P.parts[P.groups[P.g]].mult;
+    say(`${mono(P.parts[i].t)} is outside the parentheses, so the ${mono(m)} doesn't multiply it. You'll combine it at the end.`, 'bad');
+    render();
+  }
+  function checkProducts() {
+    const P = S.P, gi = P.groups[P.g], part = P.parts[gi];
+    document.querySelectorAll(`.row-p input[data-pg="${gi}"]`).forEach((inp) => { P.prod[gi][Number(inp.dataset.pi)].val = inp.value; });
+    let allOk = true;
+    part.items.forEach((it, j) => {
+      const r = P.prod[gi][j];
+      if (r.ok) return;
+      const want = times(part.mult, it), given = r.val.trim() ? parseTerm(clean(r.val)) : undefined;
+      const fb = productFeedback(want, given, part.mult, it);
+      if (!fb) { r.ok = true; r.msg = ''; }
+      else { allOk = false; if (r.val.trim()) { r.tries++; P.wrong++; } r.msg = fb; }
+    });
+    if (!allOk) { say('Fix the ones in red.', 'bad'); render(); focusFirst(); return; }
+    if (P.g < P.groups.length - 1) {
+      P.g++; P.stage = 'tap'; say(`Next group. Tap every term the ${mono(P.parts[P.groups[P.g]].mult)} multiplies.`, 'ok');
+    } else if (P.needsCombine) {
+      P.stage = 'combine'; say('Every product is right. One more step.', 'ok');
+    } else finish();
+    render(); focusFirst();
+  }
+  function checkFinal(id) {
+    const P = S.P, inp = $(id), val = inp ? inp.value : '';
+    if (id === 'final') P.finalVal = val; else P.fastVal = val;
+    const given = parseSum(val);
+    if (!given) { say('Type it like 7x + 15 (no parentheses).', 'bad'); render(); focusFirst(); return; }
+    if (samePoly(given, P.final)) {
+      if (!isSimplified(given)) { P.wrong++; say('Same value, but not simplified: combine the like terms into one x-term and one number.', 'bad'); render(); focusFirst(); return; }
+      finish(); render(); focusFirst(); return;
+    }
+    P.wrong++;
+    if (id === 'final') say(samePoly(given, P.expanded) ? 'Combine like terms.' : 'Not quite. Add up the x-terms, then add up the plain numbers.', 'bad');
+    else say(P.wrong >= 2 ? 'Not quite. Try the arrows on this one — it breaks it into small steps.' : 'Not quite. Check each term, sign included.', 'bad');
+    render(); focusFirst();
+  }
+  function finish() {
+    const P = S.P;
+    P.stage = 'done';
+    S.solved++;
+    const clean = !P.helped && P.wrong <= 1;
+    if (clean) {
+      S.streak++;
+      if (S.streak >= 5 && !S.stars[S.level]) { S.stars[S.level] = true; persist(); say(`★ Level ${S.level} star! Five clean in a row.` + (S.level < 6 ? ` Try level ${S.level + 1} next.` : ' That was the last level.'), 'ok'); return; }
+      say(P.wrong ? 'Right. (One slip — it still counts.)' : pick(['Right.', 'Clean.', 'Exactly.', 'That\'s it.']), 'ok');
+    } else {
+      S.streak = 0;
+      say(P.helped ? 'That\'s the answer. Your streak starts over: try the next one on your own.' : 'Right — after a few tries. Streak starts over.', P.helped ? '' : 'ok');
+    }
+  }
+  function showMe() {
+    const P = S.P;
+    P.helped = true;
+    P.groups.forEach((gi) => {
+      const part = P.parts[gi];
+      P.hit[gi] = part.items.map(() => true);
+      part.items.forEach((it, j) => { const r = P.prod[gi][j]; if (!r.ok) { r.val = mono(times(part.mult, it)); r.ok = true; r.msg = ''; } });
+    });
+    P.g = P.groups.length - 1;
+    P.stage = 'done';
+    S.streak = 0;
+    say('Here it is, arrow by arrow. Read each product, then try a new one.', '');
+    render(); focusFirst();
+  }
+
+  /* ---------- events ---------- */
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.lv) { S.level = Number(b.dataset.lv); S.streak = 0; persist(); newProblem(); return; }
+    if (b.dataset.mode) { S.mode = b.dataset.mode; persist(); if (S.P.stage !== 'done') { S.P.stage = S.mode === 'fast' ? 'fast' : (S.P.stage === 'fast' ? 'tap' : S.P.stage); S.P.msg = ''; } render(); focusFirst(); return; }
+    if (b.dataset.g != null) { tap(Number(b.dataset.g), Number(b.dataset.i), b); return; }
+    if (b.dataset.term != null) { tapTerm(Number(b.dataset.term), b); return; }
+    const a = b.dataset.act;
+    if (a === 'check') checkProducts();
+    else if (a === 'checkfinal') checkFinal('final');
+    else if (a === 'checkfast') checkFinal('fast');
+    else if (a === 'toarrows') { S.P.stage = 'tap'; S.P.msg = ''; render(); focusFirst(); }
+    else if (a === 'show') showMe();
+    else if (a === 'next') newProblem();
+  });
+  document.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.dataset && t.dataset.pg != null) { const r = S.P.prod[Number(t.dataset.pg)][Number(t.dataset.pi)]; r.val = t.value; }
+    if (t.id === 'final') S.P.finalVal = t.value;
+    if (t.id === 'fast') S.P.fastVal = t.value;
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const t = e.target, P = S.P;
+    if (t.dataset && t.dataset.pg != null) {
+      e.preventDefault();
+      const all = Array.from(document.querySelectorAll('.row-p input:not([disabled])'));
+      const i = all.indexOf(t);
+      if (i >= 0 && i < all.length - 1 && !all[i + 1].value.trim()) all[i + 1].focus(); else checkProducts();
+    } else if (t.id === 'final') { e.preventDefault(); checkFinal('final'); }
+    else if (t.id === 'fast') { e.preventDefault(); checkFinal('fast'); }
+    else if (P.stage === 'done' && t.tagName !== 'BUTTON') { e.preventDefault(); newProblem(); }
+  });
+  let rt = null;
+  window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { fitExpr(); drawArrows(); }, 60); });
+  $('exprwrap').addEventListener('scroll', drawArrows);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawArrows);
+
+  newProblem();
+})();
+</script>
+</body>
+</html>

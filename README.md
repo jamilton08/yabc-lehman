@@ -67,6 +67,8 @@ Kinds: `NOTE TIP KEY DEFINITION EXAMPLE TRY WARNING STEPS QUESTION`. Title is op
 **Code** — fenced blocks with `python`, `js`, `html`, `css`, `bash`, `json`, `sql` are highlighted and get a Copy button.
 
 **Checkpoints** — a `quiz` block becomes a graded checkpoint. Multiple choice, pick-all-that-apply, or typed answers (numbers compare as numbers; `~` sets a tolerance; alternatives with `|`). Two tries: full credit, then half. Everything the student does is logged into the result file.
+
+Typed **expressions** compare as math: with `= $6x - 2$` as the answer, `6x-2`, `-2 + 6x` and `6x − 2` are all right, but `6x - 12 + 10` (not combined) and `2(3x - 1)` (not opened up) are not. Letters, `x^2` / `x²`, and fraction or decimal coefficients all work. Word answers ("no solution") still compare as text.
 ````
 ```quiz
 title: Checkpoint 1 — two-step equations
