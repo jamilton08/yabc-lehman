@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { renderInline } from './render.js';
 import { answerText, grade } from './quiz.js';
 
@@ -9,10 +9,30 @@ import { answerText, grade } from './quiz.js';
  *                result file. Needs `enabled` (the student has started).
  *   'practice' — unlimited tries, nothing recorded.
  * `onReport({ id, title, earned, possible, done, answers })` fires on every change.
+ * `hub` (graded lessons): the save hub — this checkpoint's answers go into saves.
  */
-export default function Quiz({ quiz, mode = 'graded', enabled = true, locked = false, onReport, log }) {
-  const [state, setState] = useState(() => Object.fromEntries(quiz.questions.map((q) => [q.id, { given: q.type === 'multi' ? [] : q.type === 'input' ? '' : null, tries: 0, status: 'open', earned: 0 }])));
+const blankFor = (q) => ({ given: q.type === 'multi' ? [] : q.type === 'input' ? '' : null, tries: 0, status: 'open', earned: 0 });
+
+export default function Quiz({ quiz, mode = 'graded', enabled = true, locked = false, onReport, log, hub }) {
+  const [state, setState] = useState(() => Object.fromEntries(quiz.questions.map((q) => [q.id, blankFor(q)])));
   const graded = mode === 'graded';
+  const latest = useRef(state);
+  latest.current = state;
+
+  // saves: hand the answers to the hub, and take a save's answers back
+  useEffect(() => {
+    if (!hub) return undefined;
+    return hub.register(quiz.id, {
+      get: () => latest.current,
+      set: (saved) => {
+        if (!saved || typeof saved !== 'object') return;
+        setState(() => Object.fromEntries(quiz.questions.map((q) => {
+          const s = saved[q.id];
+          return [q.id, s && typeof s === 'object' ? { ...blankFor(q), ...s } : blankFor(q)];
+        })));
+      },
+    });
+  }, [hub, quiz]);
 
   const totals = useMemo(() => {
     const earned = quiz.questions.reduce((n, q) => n + state[q.id].earned, 0);
@@ -72,7 +92,7 @@ export default function Quiz({ quiz, mode = 'graded', enabled = true, locked = f
                       <label key={i} className={`quiz-choice${on ? ' on' : ''}${closed && c.correct ? ' is-correct' : ''}`}>
                         <input
                           type={q.type === 'choice' ? 'radio' : 'checkbox'} name={`${quiz.id}-${q.id}`} checked={on} disabled={closed || !enabled}
-                          onChange={() => set(q.id, { given: q.type === 'choice' ? i : on ? st.given.filter((x) => x !== i) : [...st.given, i], status: st.status === 'retry' ? 'open' : st.status })}
+                          onChange={() => { set(q.id, { given: q.type === 'choice' ? i : on ? st.given.filter((x) => x !== i) : [...st.given, i], status: st.status === 'retry' ? 'open' : st.status }); hub?.touch(); }}
                         />
                         <span className="quiz-box" aria-hidden="true" />
                         <span dangerouslySetInnerHTML={{ __html: renderInline(c.text) }} />
@@ -84,7 +104,7 @@ export default function Quiz({ quiz, mode = 'graded', enabled = true, locked = f
                 <div className="quiz-input">
                   <input
                     type="text" value={st.given} disabled={closed || !enabled} placeholder="Your answer" autoComplete="off" spellCheck={false}
-                    onChange={(e) => set(q.id, { given: e.target.value, status: st.status === 'retry' ? 'open' : st.status })}
+                    onChange={(e) => { set(q.id, { given: e.target.value, status: st.status === 'retry' ? 'open' : st.status }); hub?.touch(); }}
                     onKeyDown={(e) => { if (e.key === 'Enter' && canCheck) check(q); }}
                     aria-label={`Answer to question ${q.n}`}
                   />

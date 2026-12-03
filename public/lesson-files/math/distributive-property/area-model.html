@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>The area model — distributive property</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500..900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
+<link rel="stylesheet" href="/lesson-kit/lesson.css" />
+<style>
+  :root { --c1: #b5471f; --c1-soft: #f4d9cd; --c2: #2f5d8a; --c2-soft: #d3e0ef; }
+  body.embedded .wrap { padding-top: 14px; padding-bottom: 14px; }
+  body.embedded .head { display: none; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+  .tab { font: 700 14px var(--font-display); padding: 9px 14px; border: 1.5px solid var(--ink); border-radius: 999px; background: #fff; cursor: pointer; }
+  .tab[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+  .stage { padding: 16px 18px 14px; }
+  .big { font: 800 clamp(22px, 4.2vw, 34px)/1.25 var(--font-display); letter-spacing: -.01em; text-align: center; margin: 2px 0 8px; font-variant-numeric: tabular-nums; }
+  .big .p1 { color: var(--c1); } .big .p2 { color: var(--c2); } .big .x { font-style: italic; }
+  #fig { display: block; width: 100%; height: auto; margin: 0 auto; }
+  #fig text { font-family: var(--font-body); }
+  .lines { display: grid; gap: 6px; margin: 10px 0 0; }
+  .line { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font: 500 16px var(--font-mono); font-variant-numeric: tabular-nums; }
+  .line .lab { font: 700 12px var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); min-width: 96px; }
+  .line strong { font-weight: 800; color: var(--ink); }
+  .line .ok { font-family: var(--font-body); font-weight: 700; }
+  .ctrls { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 12px 0 0; }
+  .ctrl { background: #fff; border: 1.5px solid var(--ink); border-radius: 12px; padding: 10px 14px; }
+  .ctrl label { display: flex; justify-content: space-between; font: 700 13px var(--font-display); letter-spacing: .06em; text-transform: uppercase; }
+  .ctrl output { font: 700 18px var(--font-mono); letter-spacing: 0; text-transform: none; }
+  .ctrl input[type=range] { width: 100%; accent-color: var(--acc); margin: 6px 0 0; }
+  .ctrl input[type=text] { width: 100%; font-family: var(--font-mono); margin-top: 6px; }
+  .ex { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .seg { display: inline-flex; border: 1.5px solid var(--ink); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+  .seg button { font: 600 13px var(--font-body); padding: 6px 11px; border: 0; background: #fff; cursor: pointer; white-space: nowrap; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .note { margin: 10px 2px 0; font-size: 14.5px; color: var(--ink-2); }
+  @media (max-width: 600px) { .line { font-size: 14px; } .line .lab { min-width: 0; width: 100%; } }
+</style>
+</head>
+<body class="math">
+<div class="wrap">
+  <div class="head">
+    <p class="kicker">Math · Distributive property · Interactive</p>
+    <h1>The area model</h1>
+    <p class="lede">A rectangle's area is height × width. Split the width into two parts and the area splits into two pieces. Adding the pieces gives back the whole. That's the distributive property.</p>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="What to explore">
+    <button class="tab" role="tab" data-mode="num" aria-selected="true">Numbers</button>
+    <button class="tab" role="tab" data-mode="x" aria-selected="false">With x</button>
+    <button class="tab" role="tab" data-mode="sub" aria-selected="false">Take away</button>
+    <button class="tab" role="tab" data-mode="mental" aria-selected="false">Mental math</button>
+  </div>
+
+  <div class="card pop stage">
+    <div class="big" id="big" aria-live="polite"></div>
+    <svg id="fig" role="img" aria-label="Area model"></svg>
+    <div class="lines" id="lines"></div>
+  </div>
+  <div class="ctrls" id="ctrls"></div>
+  <p class="note" id="note"></p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  try { if (window.frameElement && window.frameElement.closest('.md-embed')) document.body.classList.add('embedded'); } catch (e) { /* not same-origin: show everything */ }
+
+  const $ = (id) => document.getElementById(id);
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const MINUS = '−';
+  const S = {
+    mode: 'num',
+    num: { a: 3, b: 2, c: 5 },
+    x: { a: 3, k: 1, c: 4, xv: 5 },
+    sub: { a: 4, b: 9, c: 3 },
+    mental: { m: 7, n: '98', how: 'round' },
+  };
+
+  /* ---------- small helpers ---------- */
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const fmt = (v) => { const t = r2(v); return (t < 0 ? MINUS : '') + String(Math.abs(t)); };
+  const kx = (k) => (k === 1 ? 'x' : k + 'x');
+  function el(tag, attrs, text) {
+    const e = document.createElementNS(svgNS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function figWidth() { return Math.max(320, Math.min(720, ($('fig').parentNode.clientWidth || 720) - 4)); }
+
+  /* a labelled bracket above a span [x0, x1] at height y */
+  function topLabel(g, x0, x1, y, text, color) {
+    g.appendChild(el('path', { d: `M${x0 + 1},${y + 8} V${y} H${x1 - 1} V${y + 8}`, fill: 'none', stroke: color || '#121212', 'stroke-width': 2 }));
+    g.appendChild(el('text', { x: (x0 + x1) / 2, y: y - 7, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 700, fill: color || '#121212' }, text));
+  }
+  function sideLabel(g, x, y0, y1, text) {
+    g.appendChild(el('path', { d: `M${x + 8},${y0 + 1} H${x} V${y1 - 1} H${x + 8}`, fill: 'none', stroke: '#121212', 'stroke-width': 2 }));
+    g.appendChild(el('text', { x: x - 8, y: (y0 + y1) / 2 + 6, 'text-anchor': 'end', 'font-size': 18, 'font-weight': 700 }, text));
+  }
+  /* a block: filled rect, optional unit grid, and a centred label that shrinks to fit */
+  function block(g, x, y, w, h, fill, stroke, opts) {
+    opts = opts || {};
+    g.appendChild(el('rect', { x, y, width: w, height: h, fill, stroke, 'stroke-width': 2 }));
+    if (opts.grid) {
+      const u = opts.grid;
+      for (let gx = x + u; gx < x + w - 0.5; gx += u) g.appendChild(el('line', { x1: gx, y1: y, x2: gx, y2: y + h, stroke, 'stroke-opacity': .35, 'stroke-width': 1 }));
+      for (let gy = y + u; gy < y + h - 0.5; gy += u) g.appendChild(el('line', { x1: x, y1: gy, x2: x + w, y2: gy, stroke, 'stroke-opacity': .35, 'stroke-width': 1 }));
+    }
+    if (opts.hatch) g.appendChild(el('rect', { x, y, width: w, height: h, fill: 'url(#hatch)' }));
+    if (opts.label) {
+      const fs = Math.max(11, Math.min(20, w / Math.max(4, opts.label.length * 0.62), h / 2.2));
+      const t = el('text', { x: x + w / 2, y: y + h / 2 + fs * 0.35, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 700, fill: stroke }, opts.label);
+      if (opts.label2) {
+        t.setAttribute('y', y + h / 2 - 2);
+        g.appendChild(el('text', { x: x + w / 2, y: y + h / 2 + fs + 2, 'text-anchor': 'middle', 'font-size': Math.max(10, fs * 0.8), 'font-weight': 600, fill: stroke }, opts.label2));
+      }
+      g.appendChild(t);
+    }
+  }
+  function startSvg(W, H) {
+    const svg = $('fig');
+    svg.innerHTML = '';
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const defs = el('defs', {});
+    const pat = el('pattern', { id: 'hatch', width: 8, height: 8, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' });
+    pat.appendChild(el('line', { x1: 0, y1: 0, x2: 0, y2: 8, stroke: '#5f5c55', 'stroke-width': 2.2 }));
+    defs.appendChild(pat);
+    svg.appendChild(defs);
+    const g = el('g', {});
+    svg.appendChild(g);
+    return g;
+  }
+  const line = (label, body) => `<div class="line"><span class="lab">${label}</span><span>${body.replace(/<b>/g, '<strong>').replace(/<\/b>/g, '</strong>')}</span></div>`;
+
+  /* ---------- the four modes ---------- */
+  function drawNum() {
+    const { a, b, c } = S.num, W = figWidth(), L = 54, T = 52;
+    const u = Math.min(52, (W - L - 14) / (b + c), 300 / a), H = T + a * u + 12;
+    const g = startSvg(W, H), x0 = L, w1 = b * u, w2 = c * u, h = a * u;
+    block(g, x0, T, w1, h, '#f4d9cd', '#b5471f', { grid: u, label: `${a} × ${b} = ${a * b}` });
+    block(g, x0 + w1, T, w2, h, '#d3e0ef', '#2f5d8a', { grid: u, label: `${a} × ${c} = ${a * c}` });
+    topLabel(g, x0, x0 + w1, T - 14, String(b), '#b5471f');
+    topLabel(g, x0 + w1, x0 + w1 + w2, T - 14, String(c), '#2f5d8a');
+    sideLabel(g, x0 - 12, T, T + h, String(a));
+    $('big').innerHTML = `${a}(<span class="p1">${b}</span> + <span class="p2">${c}</span>) = <span class="p1">${a}·${b}</span> + <span class="p2">${a}·${c}</span>`;
+    $('lines').innerHTML = line('The whole', `${a} × (${b} + ${c}) = ${a} × ${b + c} = <b>${a * (b + c)}</b>`)
+      + line('Two pieces', `${a} × ${b} + ${a} × ${c} = ${a * b} + ${a * c} = <b>${a * b + a * c}</b> <span class="ok">✓ same area</span>`);
+    $('note').textContent = 'Count the squares if you don\'t believe it. Cutting the rectangle doesn\'t add or lose any.';
+  }
+
+  function drawX() {
+    const { a, k, c, xv } = S.x, W = figWidth(), L = 54, T = 52;
+    const u = Math.min(46, (W - L - 14) / (k * xv + c), 280 / a), H = T + a * u + 12;
+    const g = startSvg(W, H), x0 = L, h = a * u, wx = xv * u;
+    for (let i = 0; i < k; i++) {
+      block(g, x0 + i * wx, T, wx, h, '#f4d9cd', '#b5471f', { label: `${a} · x`, label2: `= ${a === 1 ? '' : a}x` });
+      topLabel(g, x0 + i * wx, x0 + (i + 1) * wx, T - 14, 'x', '#b5471f');
+    }
+    block(g, x0 + k * wx, T, c * u, h, '#d3e0ef', '#2f5d8a', { grid: u, label: `${a}·${c} = ${a * c}` });
+    topLabel(g, x0 + k * wx, x0 + k * wx + c * u, T - 14, String(c), '#2f5d8a');
+    sideLabel(g, x0 - 12, T, T + h, String(a));
+    const left = a * (k * xv + c), right = a * k * xv + a * c;
+    $('big').innerHTML = `${a}(<span class="p1">${kx(k)}</span> + <span class="p2">${c}</span>) = <span class="p1">${kx(a * k)}</span> + <span class="p2">${a * c}</span>`;
+    $('lines').innerHTML = line(`If x = ${xv}`, `${a}(${k === 1 ? '' : k + '·'}${xv} + ${c}) = ${a} × ${k * xv + c} = <b>${left}</b>`)
+      + line('Distributed', `${a * k === 1 ? '' : a * k + '·'}${xv} + ${a * c} = ${a * k * xv} + ${a * c} = <b>${right}</b> <span class="ok">✓ same</span>`);
+    $('note').textContent = 'The x-part has no grid: x is a length you don\'t know yet. Slide x anywhere. The two sides always agree, so ' + `${a}(${kx(k)} + ${c}) and ${kx(a * k)} + ${a * c}` + ' are the same expression.';
+  }
+
+  function drawSub() {
+    const s = S.sub; if (s.c >= s.b) s.c = s.b - 1;
+    const { a, b, c } = s, W = figWidth(), L = 54, T = 52;
+    const u = Math.min(52, (W - L - 14) / b, 300 / a), H = T + a * u + 12;
+    const g = startSvg(W, H), x0 = L, h = a * u, wk = (b - c) * u, wc = c * u;
+    block(g, x0, T, wk, h, '#f4d9cd', '#b5471f', { grid: u, label: `${a} × ${b - c} = ${a * (b - c)}` });
+    block(g, x0 + wk, T, wc, h, '#ffffff', '#5f5c55', { grid: u, hatch: true });
+    g.appendChild(el('text', { x: x0 + wk + wc / 2, y: T + h / 2 + 6, 'text-anchor': 'middle', 'font-size': Math.max(11, Math.min(17, wc / 5)), 'font-weight': 800, fill: '#121212', stroke: '#fff', 'stroke-width': 4, 'paint-order': 'stroke' }, `− ${a * c}`));
+    topLabel(g, x0, x0 + wk + wc, T - 14, `${b}`, '#121212');
+    g.appendChild(el('text', { x: x0 + wk + wc / 2, y: T + h + 18, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 700, fill: '#5f5c55' }, `take ${c} away`));
+    sideLabel(g, x0 - 12, T, T + h, String(a));
+    $('fig').setAttribute('viewBox', `0 0 ${W} ${H + 18}`);
+    $('big').innerHTML = `${a}(${b} ${MINUS} <span class="p2">${c}</span>) = ${a}·${b} ${MINUS} <span class="p2">${a}·${c}</span>`;
+    $('lines').innerHTML = line('Directly', `${a} × (${b} ${MINUS} ${c}) = ${a} × ${b - c} = <b>${a * (b - c)}</b>`)
+      + line('Whole, then take away', `${a} × ${b} ${MINUS} ${a} × ${c} = ${a * b} ${MINUS} ${a * c} = <b>${a * b - a * c}</b> <span class="ok">✓ same</span>`);
+    $('note').textContent = `Start with the whole ${a} × ${b} rectangle, then cut off the striped ${a} × ${c} strip. Subtracting inside the parentheses means subtracting a whole strip.`;
+  }
+
+  /* mental math: break it up (45 = 40 + 5) or round and fix (98 = 100 − 2) */
+  function splitBreak(n) {
+    if (!Number.isInteger(n)) { const big = Math.floor(n); return big > 0 ? { big, small: r2(n - big), op: '+' } : null; }
+    if (n < 10) return null;
+    const p = Math.pow(10, Math.floor(Math.log10(n))), big = Math.floor(n / p) * p, small = n - big;
+    return small ? { big, small, op: '+' } : null;
+  }
+  function splitRound(n) {
+    if (!Number.isInteger(n)) { const up = Math.ceil(n); return { big: up, small: r2(up - n), op: MINUS }; }
+    if (n < 10 || n % 10 === 0) return null;
+    const up10 = Math.ceil(n / 10) * 10, up100 = Math.ceil(n / 100) * 100;
+    const big = up100 - n <= 5 ? up100 : up10;
+    return { big, small: big - n, op: MINUS };
+  }
+  function drawMental() {
+    const m = Number(S.mental.m), n = Number(String(S.mental.n).replace(/[$,\s]/g, ''));
+    const W = figWidth();
+    if (!(m > 0) || !(n > 0) || m > 99 || n > 9999 || r2(n) !== n) {
+      startSvg(W, 40);
+      $('big').textContent = 'Type two numbers';
+      $('lines').innerHTML = line('Try', 'a one- or two-digit number times anything up to 9999 (two decimal places is fine, like 2.99)');
+      $('note').textContent = '';
+      return;
+    }
+    const br = splitBreak(n), ro = splitRound(n);
+    const pick = S.mental.how === 'round' ? (ro || br) : (br || ro);
+    const ans = r2(m * n);
+    const H = 172, T = 44, L = 54, h = 80, wAll = W - L - 14;
+    const g = startSvg(W, H);
+    if (!pick) {
+      block(g, L, T, wAll, h, '#f4d9cd', '#b5471f', { label: `${fmt(m)} × ${fmt(n)} = ${fmt(ans)}` });
+      topLabel(g, L, L + wAll, T - 14, fmt(n), '#121212');
+      sideLabel(g, L - 12, T, T + h, fmt(m));
+      $('big').textContent = `${fmt(m)} × ${fmt(n)} = ${fmt(ans)}`;
+      $('lines').innerHTML = line('No split needed', `${fmt(n)} is already a friendly number.`);
+      $('note').textContent = '';
+      return;
+    }
+    if (pick.op === '+') {
+      const w1 = wAll * pick.big / n, w2 = wAll - w1;
+      block(g, L, T, w1, h, '#f4d9cd', '#b5471f', { label: `${fmt(m)} × ${fmt(pick.big)} = ${fmt(m * pick.big)}` });
+      block(g, L + w1, T, w2, h, '#d3e0ef', '#2f5d8a', { label: w2 > 70 ? `${fmt(m * pick.small)}` : '' });
+      topLabel(g, L, L + w1, T - 14, fmt(pick.big), '#b5471f');
+      topLabel(g, L + w1, L + wAll, T - 14, fmt(pick.small), '#2f5d8a');
+    } else {
+      const wBig = wAll, wCut = Math.max(6, wAll * pick.small / pick.big);
+      block(g, L, T, wBig - wCut, h, '#f4d9cd', '#b5471f', { label: `${fmt(m)} × ${fmt(pick.big)} = ${fmt(m * pick.big)}` });
+      block(g, L + wBig - wCut, T, wCut, h, '#fff', '#5f5c55', { hatch: true });
+      topLabel(g, L, L + wBig, T - 14, fmt(pick.big), '#121212');
+      g.appendChild(el('text', { x: L + wBig, y: T + h + 20, 'text-anchor': 'end', 'font-size': 14, 'font-weight': 700, fill: '#5f5c55' }, `striped strip: take away ${fmt(m)} × ${fmt(pick.small)} = ${fmt(r2(m * pick.small))}`));
+    }
+    sideLabel(g, L - 12, T, T + h, fmt(m));
+    const p1 = r2(m * pick.big), p2 = r2(m * pick.small);
+    $('big').innerHTML = `${fmt(m)} × ${fmt(n)} = ${fmt(m)}(<span class="p1">${fmt(pick.big)}</span> ${pick.op} <span class="p2">${fmt(pick.small)}</span>)`;
+    $('lines').innerHTML = line('Distribute', `${fmt(m)} · ${fmt(pick.big)} ${pick.op} ${fmt(m)} · ${fmt(pick.small)} = ${fmt(p1)} ${pick.op} ${fmt(p2)}`)
+      + line('Answer', `<b>${fmt(ans)}</b>`);
+    const other = pick === br ? ro : br;
+    $('note').textContent = other ? `The other way: ${fmt(m)}(${fmt(other.big)} ${other.op} ${fmt(other.small)}) = ${fmt(r2(m * other.big))} ${other.op} ${fmt(r2(m * other.small))}. Same answer. Pick whichever has friendlier numbers.` : '';
+  }
+
+  /* ---------- controls ---------- */
+  function slider(key, obj, label, min, max, onInput) {
+    return { html: `<div class="ctrl"><label for="s-${key}">${label} <output id="o-${key}">${obj[key]}</output></label><input type="range" id="s-${key}" min="${min}" max="${max}" step="1" value="${obj[key]}" /></div>`,
+      bind: () => { const s = $('s-' + key); s.oninput = () => { obj[key] = Number(s.value); $('o-' + key).textContent = s.value; if (onInput) onInput(); draw(); }; } };
+  }
+  function controls() {
+    let parts = [];
+    if (S.mode === 'num') parts = [slider('a', S.num, 'Height', 1, 8), slider('b', S.num, 'First part', 1, 9), slider('c', S.num, 'Second part', 1, 9)];
+    if (S.mode === 'x') parts = [slider('a', S.x, 'Outside number', 1, 6), slider('k', S.x, 'How many x', 1, 3), slider('c', S.x, 'Number inside', 1, 9), slider('xv', S.x, 'Try x =', 1, 12)];
+    if (S.mode === 'sub') {
+      const fix = () => { const sc = $('s-c'); sc.max = S.sub.b - 1; if (S.sub.c > S.sub.b - 1) { S.sub.c = S.sub.b - 1; sc.value = S.sub.c; $('o-c').textContent = S.sub.c; } };
+      parts = [slider('a', S.sub, 'Height', 1, 8), slider('b', S.sub, 'Whole width', 2, 12, fix), slider('c', S.sub, 'Take away', 1, S.sub.b - 1)];
+    }
+    if (S.mode === 'mental') {
+      const exs = [[7, '98'], [6, '45'], [8, '105'], [4, '2.99'], [9, '51'], [3, '19.95']];
+      $('ctrls').innerHTML = `<div class="ctrl"><label for="m-m">Multiply</label><input type="text" id="m-m" inputmode="decimal" value="${S.mental.m}" /></div>`
+        + `<div class="ctrl"><label for="m-n">times</label><input type="text" id="m-n" inputmode="decimal" value="${S.mental.n}" /></div>`
+        + `<div class="ctrl"><label>Split it by</label><div class="seg" role="group"><button type="button" data-how="break" aria-pressed="${S.mental.how === 'break'}">Break it up</button><button type="button" data-how="round" aria-pressed="${S.mental.how === 'round'}">Round &amp; fix</button></div></div>`
+        + `<div class="ctrl"><label>Try one</label><div class="ex">${exs.map(([a, b]) => `<button class="btn sm" type="button" data-ex="${a},${b}">${a} × ${b}</button>`).join('')}</div></div>`;
+      $('m-m').oninput = () => { S.mental.m = $('m-m').value; draw(); };
+      $('m-n').oninput = () => { S.mental.n = $('m-n').value; draw(); };
+      document.querySelectorAll('[data-how]').forEach((b) => { b.onclick = () => { S.mental.how = b.dataset.how; document.querySelectorAll('[data-how]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); draw(); }; });
+      document.querySelectorAll('[data-ex]').forEach((b) => { b.onclick = () => { const [a, c] = b.dataset.ex.split(','); S.mental.m = a; S.mental.n = c; $('m-m').value = a; $('m-n').value = c; draw(); }; });
+      return;
+    }
+    $('ctrls').innerHTML = parts.map((p) => p.html).join('');
+    parts.forEach((p) => p.bind());
+  }
+
+  function draw() { ({ num: drawNum, x: drawX, sub: drawSub, mental: drawMental })[S.mode](); }
+  document.querySelectorAll('.tab').forEach((t) => {
+    t.onclick = () => {
+      S.mode = t.dataset.mode;
+      document.querySelectorAll('.tab').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
+      controls(); draw();
+    };
+  });
+  let rt = null;
+  window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(draw, 80); });
+  controls(); draw();
+})();
+</script>
+</body>
+</html>

@@ -19,8 +19,10 @@ import './md.css';
  *               per checkpoint or calculator block
  *   onOutline   ([{ id, text, level }]) once rendered
  *   onMaterial  (file) when the reader clicks a link to a sibling material
+ *   hub         the save hub (src/md/saveHub.js): checkpoints and calculators
+ *               register with it so the lesson's saves carry their work
  */
-export default function Markdown({ source, base = '', mode = 'practice', enabled = true, locked = false, onQuiz, onOutline, onMaterial, log, className = '' }) {
+export default function Markdown({ source, base = '', mode = 'practice', enabled = true, locked = false, onQuiz, onOutline, onMaterial, log, hub, className = '' }) {
   const host = useRef(null);
   const out = useMemo(() => render(source, { base }), [source, base]);
   const [mounts, setMounts] = useState([]);
@@ -58,8 +60,8 @@ export default function Markdown({ source, base = '', mode = 'practice', enabled
       <div ref={host} className={`md ${className}`} dangerouslySetInnerHTML={{ __html: out.html }} />
       {mounts.map(({ node, island }) => createPortal(
         island.kind === 'calc'
-          ? <Calc key={island.calc.id} calc={island.calc} mode={mode} enabled={enabled} locked={locked} onReport={onQuiz} log={log} />
-          : <Quiz key={island.quiz.id} quiz={island.quiz} mode={mode} enabled={enabled} locked={locked} onReport={onQuiz} log={log} />, node
+          ? <Calc key={island.calc.id} calc={island.calc} mode={mode} enabled={enabled} locked={locked} onReport={onQuiz} log={log} hub={hub} />
+          : <Quiz key={island.quiz.id} quiz={island.quiz} mode={mode} enabled={enabled} locked={locked} onReport={onQuiz} log={log} hub={hub} />, node
       ))}
     </>
   );

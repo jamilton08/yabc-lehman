@@ -169,6 +169,7 @@ pre .c{color:#8b95c9}pre .s{color:#ffd166}pre .k{color:#8ec5ff}pre .o{color:#c9d
       <li>Each module is worth <b>20 points</b> (100 total). Hints cost <b>3</b> each, two per module. After three failed checks you can look at the solution; the module is then worth <b>10</b>.</li>
       <li>Your human answer isn't graded by the computer, but it's required and Mr. Cruz reads it.</li>
       <li>At the end you download a result file and submit it in Google Classroom.</li>
+      <li>Out of time? Your work saves in this browser by itself, and you can download a save file to finish on another computer. Your code, your answers, and the clock all pick up where you stopped.</li>
     </ul>
     <div class="name-row">
       <input id="name" type="text" placeholder="Your full name (goes on your result)" autocomplete="off" maxlength="60">
@@ -176,6 +177,9 @@ pre .c{color:#8b95c9}pre .s{color:#ffd166}pre .k{color:#8ec5ff}pre .o{color:#c9d
     </div>
     <div class="err" id="name-err">Enter your name first — it goes on your result file.</div>
   </div>
+
+  <!-- the kit's "pick up where you left off" card -->
+  <div id="yabc-resume"></div>
 </section>
 
 <!-- ===== 2. MODULE ===== -->
@@ -232,6 +236,8 @@ pre .c{color:#8b95c9}pre .s{color:#ffd166}pre .k{color:#8ec5ff}pre .o{color:#c9d
         <div class="tests" id="tests"></div>
         <div class="passed hidden" id="passed"></div>
       </div>
+      <!-- the kit's "save and continue later" card -->
+      <div id="yabc-save"></div>
     </section>
   </div>
 </section>
@@ -1066,10 +1072,39 @@ $('start').onclick = () => {
   const n = $('name').value.trim();
   if (n.length < 2) { $('name-err').style.display = 'block'; $('name').focus(); return; }
   $('name-err').style.display = 'none';
+  // a save under this name already in this browser? offer it first
+  const mine = YABC.localSave && YABC.localSave(n);
+  if (mine && confirm(mine.student + ', you have a save from ' + YABC.fmtDate(mine.savedAt) + ' in this browser.\n\nOK — continue where you left off\nCancel — start over (the save gets replaced)')) {
+    YABC.restore(mine.text).catch((e) => { $('name-err').textContent = e.message; $('name-err').style.display = 'block'; });
+    return;
+  }
   state.name = n; state.cur = 0; initState();
   YABC.start(n);
-  show('view-work'); renderModule();
+  show('view-work'); renderModule(); YABC.saveUI('#yabc-save');
 };
+
+/* ---------- saves (kit 1.1) ---------- */
+YABC.saveable({
+  autosave: true,
+  get: () => ({ cur: state.cur, m: state.m }),
+  set: (s) => {
+    state.name = YABC.session.name; $('name').value = state.name;
+    // keep only modules this version of the lab still has; anything new starts fresh
+    initState();
+    (s.m || []).forEach((saved, i) => { if (state.m[i] && saved) Object.assign(state.m[i], saved); });
+    state.cur = Math.min(Math.max(0, Number(s.cur) || 0), MODULES.length - 1);
+    show('view-work'); renderModule(); YABC.saveUI('#yabc-save');
+  },
+  summary: () => {
+    const passed = state.m.filter((m) => m.passed).length;
+    return { earned: total(), possible: MODULES.length * MODULE_POINTS, label: passed + ' of ' + MODULES.length + ' modules passed · on module ' + (state.cur + 1) };
+  },
+  detail: () => ({
+    sections: MODULES.map((m, i) => ({ id: m.id, title: (i + 1) + '. ' + m.title, earned: state.m[i].passed ? state.m[i].score : 0, possible: MODULE_POINTS, status: state.m[i].passed ? undefined : (state.m[i].humanDone ? 'Coding' : (i <= state.cur ? 'Started' : 'Not started')) })),
+    extra: { modules: MODULES.map((m, i) => { const s = state.m[i]; return { id: m.id, human: s.human, code: s.code, runs: s.runs, checks: s.checks, fails: s.fails, hints: s.hints, solution: s.solution, passed: s.passed }; }) },
+  }),
+});
+YABC.resumeUI('#yabc-resume');
 $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('start').click(); });
 
 /* ---------- module ---------- */
@@ -1108,7 +1143,7 @@ function updateWordCount() {
   $('human-count').textContent = n + ' word' + (n === 1 ? '' : 's') + ' · at least ' + MIN_WORDS;
   $('human-submit').disabled = cur().humanDone || n < MIN_WORDS;
 }
-$('human-text').addEventListener('input', () => { cur().human = $('human-text').value; updateWordCount(); });
+$('human-text').addEventListener('input', () => { cur().human = $('human-text').value; updateWordCount(); YABC.changed(); });
 $('human-submit').onclick = () => {
   const s = cur(); if (s.humanDone || words(s.human) < MIN_WORDS) return;
   s.humanDone = true;
@@ -1125,7 +1160,7 @@ function renderGutter(errLine) {
   $('gutter').innerHTML = h;
   $('gutter').scrollTop = $('code').scrollTop;
 }
-$('code').addEventListener('input', () => { cur().code = $('code').value; renderGutter(); });
+$('code').addEventListener('input', () => { cur().code = $('code').value; renderGutter(); YABC.changed(); });
 $('code').addEventListener('scroll', () => { $('gutter').scrollTop = $('code').scrollTop; });
 $('code').addEventListener('keydown', (e) => {
   const ta = e.target, v = ta.value, s = ta.selectionStart, en = ta.selectionEnd;
@@ -1243,7 +1278,7 @@ function renderEnd() {
     extra: { modules: MODULES.map((m, i) => { const s = state.m[i]; return { id: m.id, human: s.human, code: s.code, runs: s.runs, checks: s.checks, fails: s.fails, hints: s.hints, solution: s.solution, passed: s.passed }; }) },
   });
 }
-$('again').onclick = () => { show('view-intro'); $('name').focus(); renderTop(); };
+$('again').onclick = () => { show('view-intro'); YABC.resumeUI('#yabc-resume'); $('name').focus(); renderTop(); };
 
 renderTop();
 </script>

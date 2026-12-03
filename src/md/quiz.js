@@ -23,7 +23,9 @@
  *   ```
  *
  * One [x] → single choice. Several → pick all that apply. A `=` line → typed.
- * Numbers are compared as numbers ("1,200" = "1200" = "$1200"); anything
+ * Numbers are compared as numbers ("1,200" = "1200" = "$1200"). Expressions
+ * like `3x - 12` are compared as math, in any order and spacing, as long as
+ * the student's answer is simplified (see "algebra answers" below). Anything
  * else as trimmed, case-insensitive text.
  */
 
@@ -82,6 +84,55 @@ const toNumber = (s) => {
   return Number(t);
 };
 
+/* ── algebra answers ──────────────────────────────────────────────────
+   A typed answer like `3x + 12` or `x^2 - 5x` is compared as math, not as
+   text: `3x+12`, `12 + 3x`, `3·x + 12` and `+12+3x` all match. Only a
+   SIMPLIFIED answer counts — no parentheses (`3(x + 4)` is the question,
+   not the answer) and no like terms left uncombined (`3x + 4 + 8`).
+   Works for any letters (`2a + 2b`), powers (`x^2`, `x²`), and fraction or
+   decimal coefficients (`x/2`, `1/2x`, `0.5x`). Kicks in only when the
+   expected answer has a letter AND a digit or an operator in it, so word
+   answers ("no solution") still compare as text. */
+const ALGEBRA_EXPECTED = /[a-z]/i;
+const ALGEBRA_SHAPE = /[0-9+\-−–^²³\/]/;
+function cleanAlgebra(s) {
+  return String(s || '').replace(/\$/g, '').replace(/\\cdot|\\times/g, '').replace(/[−–]/g, '-').replace(/[·×*]/g, '')
+    .replace(/²/g, '^2').replace(/³/g, '^3').replace(/\\?\{|\\?\}/g, '').replace(/\s+/g, '').toLowerCase();
+}
+const NUM = '(?:\\d+\\.?\\d*|\\.\\d+)';
+const TERM = new RegExp(`^([+-]?)(${NUM}(?:\\/${NUM})?)?((?:[a-z](?:\\^\\d+)?)*)(?:\\/(${NUM}))?$`);
+const numOf = (s) => { if (!s) return 1; const [a, b] = s.split('/'); return b === undefined ? Number(a) : Number(a) / Number(b); };
+/** "3x - 12" → { terms: Map(key → coefficient), dup } — or null if it isn't a plain sum of terms. */
+export function parsePoly(s) {
+  const t = cleanAlgebra(s);
+  if (!t || /[^0-9a-z.^\/+-]/.test(t) || /[+-]{2}|[+-]$/.test(t)) return null;
+  const chunks = t.match(/[+-]?[^+-]+/g);
+  if (!chunks || chunks.join('') !== t) return null;
+  const terms = new Map();
+  let dup = false;
+  for (const c of chunks) {
+    const m = TERM.exec(c);
+    if (!m || (!m[2] && !m[3])) return null;
+    let coef = numOf(m[2]) / (m[4] ? Number(m[4]) : 1);
+    if (!Number.isFinite(coef)) return null;
+    if (m[1] === '-') coef = -coef;
+    const pw = {};
+    for (const v of (m[3] || '').match(/[a-z](?:\^\d+)?/g) || []) pw[v[0]] = (pw[v[0]] || 0) + (v.length > 1 ? Number(v.slice(2)) : 1);
+    const key = Object.keys(pw).sort().map((v) => (pw[v] ? `${v}^${pw[v]}` : '')).join('');
+    if (terms.has(key)) dup = true;
+    terms.set(key, (terms.get(key) || 0) + coef);
+  }
+  return { terms, dup };
+}
+function sameAlgebra(expected, given) {
+  const a = parsePoly(expected), b = parsePoly(given);
+  if (!a || !b || b.dup) return false;
+  const keys = new Set([...a.terms.keys(), ...b.terms.keys()]);
+  for (const k of keys) if (Math.abs((a.terms.get(k) || 0) - (b.terms.get(k) || 0)) > 1e-9) return false;
+  return true;
+}
+const isAlgebra = (a) => ALGEBRA_EXPECTED.test(cleanAlgebra(a)) && ALGEBRA_SHAPE.test(cleanAlgebra(a)) && parsePoly(a) !== null;
+
 /** Is this response right? `given` is a choice index, an array of indexes, or a string. */
 export function grade(q, given) {
   if (q.type === 'choice') return q.choices[given]?.correct === true;
@@ -93,6 +144,7 @@ export function grade(q, given) {
   return q.answers.some((a) => {
     const an = toNumber(a), gn = toNumber(g);
     if (!Number.isNaN(an) && !Number.isNaN(gn)) return Math.abs(an - gn) <= (q.tol ?? Math.max(1e-9, Math.abs(an) * 1e-6));
+    if (isAlgebra(a)) return sameAlgebra(a, g);
     return normText(a) === normText(g);
   });
 }

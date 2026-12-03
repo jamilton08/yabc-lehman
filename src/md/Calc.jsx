@@ -24,7 +24,7 @@ function loadCalc() {
   return loading;
 }
 
-export default function Calc({ calc, mode = 'graded', enabled = true, locked = false, onReport, log }) {
+export default function Calc({ calc, mode = 'graded', enabled = true, locked = false, onReport, log, hub }) {
   const host = useRef(null);
   const ctl = useRef(null);
   const latest = useRef({ onReport, log, enabled, locked });
@@ -33,9 +33,10 @@ export default function Calc({ calc, mode = 'graded', enabled = true, locked = f
 
   useEffect(() => {
     let live = true;
+    let unregister = null;
     loadCalc().then((C) => {
       if (!live || !host.current) return;
-      ctl.current = C.mount(host.current, {
+      const c = C.mount(host.current, {
         id: calc.id,
         order: calc.order,
         source: calc.source,
@@ -45,9 +46,12 @@ export default function Calc({ calc, mode = 'graded', enabled = true, locked = f
         onReport: (r) => latest.current.onReport?.(r),
         log: (type, data) => latest.current.log?.(type, data),
       });
+      ctl.current = c;
+      // saves: the calculator's whole tape goes into the save, and comes back on resume
+      if (hub && c.snapshot) unregister = hub.register(calc.id, { get: () => c.snapshot(), set: (s) => c.restore(s) });
     }).catch((e) => { if (live) setErr(e.message); });
-    return () => { live = false; ctl.current?.destroy(); ctl.current = null; };
-  }, [calc.id, calc.source, calc.order, mode]);
+    return () => { live = false; unregister?.(); ctl.current?.destroy(); ctl.current = null; };
+  }, [calc.id, calc.source, calc.order, mode, hub]);
 
   useEffect(() => { ctl.current?.update({ enabled, locked }); }, [enabled, locked]);
 
