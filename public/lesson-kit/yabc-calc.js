@@ -1,5 +1,5 @@
 /* ============================================================================
-   YABC STEP CALCULATOR  v1.2  —  Mr. Cruz · The Lehman YABC
+   YABC STEP CALCULATOR  v1.3  —  Mr. Cruz · The Lehman YABC
    A calculator for solving linear equations (and inequalities) one move at a
    time. The student decides every move; the calculator does the arithmetic
    and writes the work down on a tape, the way it would look on paper:
@@ -80,14 +80,17 @@
              try on the graph → half. (Hints and extra moves count as above.)
 
    API (window.YABCCalc)
-     mount(el, opts) → { update({ enabled, locked }), report(), destroy() }
+     mount(el, opts) → { update({ enabled, locked }), report(), snapshot(), restore(snap), destroy() }
        opts: { source | problems, id, order, title, mode: 'graded'|'practice'|'free',
                enabled, locked, onReport(report), log(type, data) }
+       snapshot() → plain JSON of every problem's work (for YABC.saveable)
+       restore(snap) → puts that work back; a problem whose equation changed
+                       since the save starts fresh. Returns how many came back.
      parseBlock(text), parseEquation(text), plan(state), par(state)
    ========================================================================== */
 (function () {
   'use strict';
-  var VERSION = '1.2';
+  var VERSION = '1.3';
   var MINUS = '−';
 
   function CalcError(msg) { this.message = msg; this.name = 'CalcError'; }
@@ -1752,11 +1755,41 @@
     el.addEventListener('keydown', onKey);
     el.addEventListener('input', onInput);
 
+    /* ── saves (v1.3): the whole block's work as plain JSON, and back ── */
+    function snapshot() {
+      return {
+        v: 1, at: Date.now(), idx: S.idx,
+        problems: S.problems.map((P) => ({ eq: P.spec.eq, kind: P.spec.kind, data: JSON.parse(JSON.stringify(P)) })),
+      };
+    }
+    function restoreSnap(snap) {
+      if (!snap || snap.v !== 1 || !Array.isArray(snap.problems)) return false;
+      const gap = Math.max(0, Date.now() - Number(snap.at || Date.now()));
+      let n = 0;
+      S.problems = S.problems.map((fresh, i) => {
+        const saved = snap.problems[i];
+        // only take a problem back if it is still the same problem (the block may have been edited since)
+        if (!saved || !saved.data || saved.eq !== fresh.spec.eq || saved.kind !== fresh.spec.kind || fresh.status === 'broken') return fresh;
+        const P = Object.assign({}, saved.data, { spec: fresh.spec, n: fresh.n });
+        if (P.t0) P.t0 += gap;   // time away doesn't count against a problem
+        if (P.status === 'solved' || P.status === 'right') P.earned = scoreOf(P);
+        n++;
+        return P;
+      });
+      S.idx = Math.min(Math.max(0, Number(snap.idx) || 0), Math.max(0, S.problems.length - 1));
+      S.sel = null; S.entry = blank(); S.armed = null; say('');
+      render();
+      report();
+      return n;
+    }
+
     render();
     report();
     return {
       update(o) { if (!o) return; if ('enabled' in o) cfg.enabled = Boolean(o.enabled); if ('locked' in o) cfg.locked = Boolean(o.locked); render(); },
       report: report,
+      snapshot: snapshot,
+      restore: restoreSnap,
       destroy() { S.destroyed = true; el.removeEventListener('click', onClick); el.removeEventListener('keydown', onKey); el.removeEventListener('input', onInput); el.innerHTML = ''; },
       get state() { return S; },
     };

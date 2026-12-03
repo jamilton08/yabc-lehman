@@ -15,6 +15,18 @@
   The card seals an encrypted .yabc file the student downloads and submits
   in Google Classroom; you open it at /lessons/verify with your private key.
 
+  Saves (kit 1.1): keep ALL of the lesson's state in one plain object
+  (`state` below) and tell the kit how to read it and put it back:
+    YABC.saveable({ autosave: true, get, set, summary, detail })
+    YABC.resumeUI('#yabc-resume')   on the start screen
+    YABC.saveUI('#yabc-save')       on the work screen
+    YABC.changed()                  after typing that isn't logged
+  The student gets "save file / save code / autosave in this browser" and
+  picks up where they left off — work, clock, and log — on any computer.
+  `set(state)` must draw everything from `state`, including answers that
+  are already checked. A save turned in instead of a result opens on
+  /lessons/verify, so you can see how far an unfinished student got.
+
   Prompting an AI to build a lesson from this template works well: paste this
   file and say what the lesson should teach and how it should be scored.
 -->
@@ -40,32 +52,40 @@
   <p class="lede">One or two sentences on what the student will be able to do at the end.</p>
 
   <!-- 1. START: the name gate. Nothing below counts until the student starts. -->
-  <section class="card pop" id="gate">
-    <h2 style="margin-top:0">Start here</h2>
-    <p>Your name goes on the result file. The clock starts when you press Start.</p>
-    <div class="row">
-      <input type="text" id="name" placeholder="First and last name" autocomplete="name" style="flex:1;min-width:220px" />
-      <button class="btn ink" id="start">Start</button>
+  <section id="gate">
+    <div class="card pop">
+      <h2 style="margin-top:0">Start here</h2>
+      <p>Your name goes on the result file. The clock starts when you press Start.</p>
+      <div class="row">
+        <input type="text" id="name" placeholder="First and last name" autocomplete="name" style="flex:1;min-width:220px" />
+        <button class="btn ink" id="start">Start</button>
+      </div>
+      <p class="bad" id="gate-err" style="margin:8px 0 0"></p>
     </div>
-    <p class="bad" id="gate-err" style="margin:8px 0 0"></p>
+    <!-- the kit's "pick up where you left off" card -->
+    <div id="yabc-resume"></div>
   </section>
 
   <!-- 2. THE WORK: replace with the actual lesson. This example is a tiny quiz. -->
-  <section class="card" id="work" hidden>
-    <h2 style="margin-top:0">Warm-up</h2>
-    <div class="q" data-q="q1" data-answer="b" data-points="1">
-      <p>1. What is 7 × 8?</p>
-      <label><input type="radio" name="q1" value="a" /> 54</label>
-      <label><input type="radio" name="q1" value="b" /> 56</label>
-      <label><input type="radio" name="q1" value="c" /> 64</label>
+  <section id="work" hidden>
+    <div class="card">
+      <h2 style="margin-top:0">Warm-up</h2>
+      <div class="q" data-q="q1" data-answer="b" data-points="1">
+        <p>1. What is 7 × 8?</p>
+        <label><input type="radio" name="q1" value="a" /> 54</label>
+        <label><input type="radio" name="q1" value="b" /> 56</label>
+        <label><input type="radio" name="q1" value="c" /> 64</label>
+      </div>
+      <div class="q" data-q="q2" data-answer="b" data-points="1">
+        <p>2. Solve 3x = 12.</p>
+        <label><input type="radio" name="q2" value="a" /> x = 3</label>
+        <label><input type="radio" name="q2" value="b" /> x = 4</label>
+        <label><input type="radio" name="q2" value="c" /> x = 36</label>
+      </div>
+      <button class="btn acc" id="finish">Finish and get my result file</button>
     </div>
-    <div class="q" data-q="q2" data-answer="b" data-points="1">
-      <p>2. Solve 3x = 12.</p>
-      <label><input type="radio" name="q2" value="a" /> x = 3</label>
-      <label><input type="radio" name="q2" value="b" /> x = 4</label>
-      <label><input type="radio" name="q2" value="c" /> x = 36</label>
-    </div>
-    <button class="btn acc" id="finish">Finish and get my result file</button>
+    <!-- the kit's "save and continue later" card -->
+    <div id="yabc-save"></div>
   </section>
 
   <!-- 3. THE RESULT CARD lands here. -->
@@ -77,28 +97,58 @@
   YABC.lesson({ id: 'lesson-slug', title: 'Lesson title', version: '1.0', course: 'math', possible: 2 });
 
   const $ = (id) => document.getElementById(id);
+
+  // ALL of the lesson's state, as plain JSON. Saves are a copy of this.
+  let state = { picks: {} };   // q id -> the value picked
+
+  // Draw the work screen from `state` (used on Start and on resume).
+  function render() {
+    document.querySelectorAll('.q').forEach((q) => {
+      q.querySelectorAll('input').forEach((i) => { i.checked = state.picks[q.dataset.q] === i.value; });
+    });
+  }
+  function showWork() { $('gate').hidden = true; $('work').hidden = false; render(); YABC.saveUI('#yabc-save'); }
+
   $('start').onclick = () => {
     try {
       YABC.start($('name').value);                 // starts the clock; throws if the name is too short
-      $('gate').hidden = true; $('work').hidden = false;
+      state = { picks: {} };
+      showWork();
     } catch (e) { $('gate-err').textContent = e.message; }
   };
   $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('start').click(); });
+
+  // Every pick goes into `state` and the log (logging also triggers the autosave).
+  document.querySelectorAll('.q input').forEach((i) => i.addEventListener('change', () => {
+    const q = i.closest('.q').dataset.q;
+    state.picks[q] = i.value;
+    YABC.log('pick', { q, given: i.value });
+  }));
+
+  // Saves: how to read the state, how to put it back, and what the teacher sees for a save.
+  YABC.saveable({
+    autosave: true,
+    get: () => state,
+    set: (s) => { state = s; showWork(); },
+    summary: () => ({ earned: 0, possible: 2, label: Object.keys(state.picks).length + ' of 2 answered' }),
+  });
+  YABC.resumeUI('#yabc-resume');
 
   $('finish').onclick = async () => {
     // Score the work however the lesson needs. This example: 1 point per right radio.
     const sections = [];
     let earned = 0, possible = 0;
     document.querySelectorAll('.q').forEach((q) => {
-      const pts = Number(q.dataset.points || 1), pick = q.querySelector('input:checked');
-      const right = pick && pick.value === q.dataset.answer;
+      const pts = Number(q.dataset.points || 1), pick = state.picks[q.dataset.q] || null;
+      const right = pick === q.dataset.answer;
       possible += pts; if (right) earned += pts;
-      YABC.log('answer', { q: q.dataset.q, given: pick ? pick.value : null, right: Boolean(right) });
+      YABC.log('answer', { q: q.dataset.q, given: pick, right });
       sections.push({ id: q.dataset.q, title: q.querySelector('p').textContent, earned: right ? pts : 0, possible: pts });
     });
     const pct = possible ? Math.round(100 * earned / possible) : 100;
     const tier = pct >= 90 ? 'Mastered' : pct >= 75 ? 'Proficient' : pct >= 60 ? 'Developing' : 'Keep going';
     $('finish').disabled = true;
+    $('yabc-save').hidden = true;                  // finished runs can't be saved
     await YABC.endScreen('#result', { earned, possible, sections, tier });
     $('result').scrollIntoView({ behavior: 'smooth' });
   };

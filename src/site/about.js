@@ -34,7 +34,7 @@ export const ABOUT = {
   ],
   howItWorks: [
     { title: 'Open a lesson', text: 'Pick a course, pick a lesson. Notes, worked examples, and practice are all on one page. Some lessons are interactive labs and games.' },
-    { title: 'Do the work', text: 'Checkpoints check your answers on the spot. Materials — practice sets, interactive tools, reference links — sit in tabs next to the lesson.' },
+    { title: 'Do the work', text: 'Checkpoints check your answers on the spot. Materials — practice sets, interactive tools, reference links — sit in tabs next to the lesson. Out of time? Your work saves as you go; download a save file to finish on another computer.' },
     { title: 'Turn in your result file', text: 'A graded lesson ends with a result card. Download the .yabc file (or copy the code) and submit it in Google Classroom. It is encrypted, so only I can open it — and it records your score, your answers, and how long you worked.' },
   ],
 };

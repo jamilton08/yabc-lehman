@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import SiteNav from './SiteNav.jsx';
 import SiteFooter from './SiteFooter.jsx';
-import { downloadText, fmtDuration, generateKeyPair, hasCrypto, importPrivateKey, openResult, parseEnvelopes, toCsv } from './yabcVerify.js';
+import { downloadText, fmtDuration, generateKeyPair, hasCrypto, importPrivateKey, isSave, openResult, parseEnvelopes, toCsv } from './yabcVerify.js';
 import './site.css';
 
 const KEY_STORE = 'yabc:verify-private-key';
@@ -133,21 +133,26 @@ export default function VerifyPage() {
     for (const { envelope, file } of items) {
       const r = await openResult(envelope, key);
       const p = r.payload;
+      const save = isSave(envelope);
+      const sum = save && p ? p.summary : null;
       next.push({
-        id: `${envelope.badge}-${file}-${next.length}`,
+        id: `${save ? envelope.id : envelope.badge}-${file}-${next.length}`,
+        save,
+        kind: save ? 'save' : 'result',
         student: p ? p.student.name : envelope.student,
         lesson: p ? p.lesson.id : envelope.lesson,
         title: p ? p.lesson.title : envelope.title,
         course: p ? p.lesson.course : '',
-        finished: p ? p.finished : envelope.finished,
+        finished: p ? (save ? p.saved : p.finished) : (save ? envelope.saved : envelope.finished),
         seconds: p ? p.seconds : null,
         activeSeconds: p ? p.activeSeconds : null,
-        earned: p ? p.score.earned : null,
-        possible: p ? p.score.possible : null,
-        percent: p ? p.score.percent : null,
-        tier: p ? p.tier : null,
-        badge: envelope.badge,
-        status: r.ok ? 'OK' : `FAILED — ${r.error}`,
+        earned: p ? (save ? (sum ? sum.earned : null) : p.score.earned) : null,
+        possible: p ? (save ? (sum ? sum.possible : null) : p.score.possible) : null,
+        percent: p ? (save ? (sum && sum.possible ? Math.round(1000 * sum.earned / sum.possible) / 10 : null) : p.score.percent) : null,
+        tier: p ? (save ? (sum && sum.label) || 'in progress' : p.tier) : null,
+        resumes: p && Array.isArray(p.resumes) ? p.resumes.length : 0,
+        badge: save ? envelope.id : envelope.badge,
+        status: r.ok ? (save ? 'SAVE — not finished' : 'OK') : `FAILED — ${r.error}`,
         ok: r.ok, file, payload: p,
       });
     }
@@ -161,14 +166,14 @@ export default function VerifyPage() {
       const text = await f.text();
       const envs = parseEnvelopes(text);
       envs.forEach((envelope) => items.push({ envelope, file: f.name }));
-      if (!envs.length) items.push({ envelope: { yabc: 1, badge: '—', student: '—', lesson: '—', finished: '', data: '', key: '', iv: '' }, file: `${f.name} (not a result file)` });
+      if (!envs.length) items.push({ envelope: { yabc: 1, badge: '—', student: '—', lesson: '—', finished: '', data: '', key: '', iv: '' }, file: `${f.name} (not a result or save file)` });
     }
     await addEnvelopes(items);
     if (fileInput.current) fileInput.current.value = '';
   };
   const onPaste = async () => { const envs = parseEnvelopes(paste); await addEnvelopes(envs.map((envelope, i) => ({ envelope, file: `pasted #${i + 1}` }))); setPaste(''); };
 
-  const dupNames = useMemo(() => { const by = new Map(); rows.forEach((r) => { if (r.ok) { const k = `${r.student}|${r.lesson}`; by.set(k, (by.get(k) || 0) + 1); } }); return by; }, [rows]);
+  const dupNames = useMemo(() => { const by = new Map(); rows.forEach((r) => { if (r.ok) { const k = `${r.student}|${r.lesson}|${r.kind}`; by.set(k, (by.get(k) || 0) + 1); } }); return by; }, [rows]);
   const sorted = useMemo(() => rows.slice().sort((a, b) => a.lesson.localeCompare(b.lesson) || a.student.localeCompare(b.student) || (a.finished || '').localeCompare(b.finished || '')), [rows]);
 
   return (
@@ -180,8 +185,9 @@ export default function VerifyPage() {
           <h1>Verify result files</h1>
           <p className="t-bio">
             Students finish a lesson and download a <code>.yabc</code> file. Drop those files here to see who did
-            what, when, how long it took, the score, and every answer. Files are encrypted; nothing opens
-            without your private key, and a file edited after it was made will not open at all.
+            what, when, how long it took, the score, and every answer. Save files (<code>.yabcsave</code>) open here
+            too: a student who ran out of time can turn in the save, and you see how far they got. Files are
+            encrypted; nothing opens without your private key, and a file edited after it was made will not open at all.
           </p>
         </header>
 
@@ -219,15 +225,15 @@ export default function VerifyPage() {
         </section>
 
         <section className="sec" id="files">
-          <div className="sec-head"><h2>Result files</h2><p className="sec-lead">Drop as many as you like. Pasted codes work too — one per line.</p></div>
+          <div className="sec-head"><h2>Result files</h2><p className="sec-lead">Results and saves, as many as you like. Pasted codes work too — one per line.</p></div>
           <div>
             <label className={`vf-drop${key ? '' : ' is-off'}`} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); onFiles(e.dataTransfer.files); }}>
-              <input ref={fileInput} type="file" multiple accept=".yabc,.json,.txt" disabled={!key} onChange={(e) => onFiles(e.target.files)} />
-              <strong>{key ? 'Drop .yabc files here, or click to choose' : 'Load your key first'}</strong>
+              <input ref={fileInput} type="file" multiple accept=".yabc,.yabcsave,.json,.txt" disabled={!key} onChange={(e) => onFiles(e.target.files)} />
+              <strong>{key ? 'Drop .yabc or .yabcsave files here, or click to choose' : 'Load your key first'}</strong>
               <span>Any number at once. Duplicates are skipped.</span>
             </label>
             <div className="vf-paste">
-              <textarea rows={3} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="Or paste result codes here" aria-label="Pasted result codes" disabled={!key} />
+              <textarea rows={3} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="Or paste result or save codes here" aria-label="Pasted result or save codes" disabled={!key} />
               <button type="button" className="btn btn-ink" onClick={onPaste} disabled={!key || !paste.trim() || busy}>Open pasted codes</button>
             </div>
 
@@ -239,14 +245,14 @@ export default function VerifyPage() {
               </div>
               <div className="vf-scroll">
                 <table className="vf-table">
-                  <thead><tr><th>Student</th><th>Lesson</th><th>Finished</th><th>Time</th><th>Score</th><th>Tier</th><th>Code</th><th>Status</th></tr></thead>
+                  <thead><tr><th>Student</th><th>Lesson</th><th>Finished / saved</th><th>Time</th><th>Score</th><th>Tier</th><th>Code</th><th>Status</th></tr></thead>
                   <tbody>
                     {sorted.map((r) => (
                       <Fragment key={r.id}>
-                        <tr className={`${r.ok ? '' : 'is-bad'}${open === r.id ? ' is-open' : ''}`} onClick={() => setOpen(open === r.id ? null : r.id)}>
-                          <td>{r.student}{r.ok && dupNames.get(`${r.student}|${r.lesson}`) > 1 && <span className="pill muted" title="More than one file for this student and lesson">×{dupNames.get(`${r.student}|${r.lesson}`)}</span>}</td>
+                        <tr className={`${r.ok ? '' : 'is-bad'}${r.save ? ' is-save' : ''}${open === r.id ? ' is-open' : ''}`} onClick={() => setOpen(open === r.id ? null : r.id)}>
+                          <td>{r.student}{r.ok && dupNames.get(`${r.student}|${r.lesson}|${r.kind}`) > 1 && <span className="pill muted" title={`More than one ${r.kind} file for this student and lesson`}>×{dupNames.get(`${r.student}|${r.lesson}|${r.kind}`)}</span>}</td>
                           <td>{r.title || r.lesson}{r.course && <small> · {r.course}</small>}</td>
-                          <td>{r.finished ? fmtDate(r.finished) : '—'}</td>
+                          <td>{r.finished ? fmtDate(r.finished) : '—'}{r.save && <span className="pill muted" title="A save file: the lesson was not finished">save</span>}{r.resumes > 0 && <span className="pill muted" title="This run was picked up from a save">resumed ×{r.resumes}</span>}</td>
                           <td>{r.seconds != null ? fmtDuration(r.seconds) : '—'}{r.activeSeconds != null && r.activeSeconds < r.seconds - 60 ? <small> ({fmtDuration(r.activeSeconds)} active)</small> : null}</td>
                           <td>{r.earned != null ? <><b>{r.earned}</b> / {r.possible}{r.percent != null && <small> {r.percent}%</small>}</> : '—'}</td>
                           <td>{r.tier || '—'}</td>
@@ -259,7 +265,12 @@ export default function VerifyPage() {
                               <div className="vf-detail-grid">
                                 <div>
                                   <p><strong>File:</strong> {r.file}</p>
-                                  {r.payload && <p><strong>Started:</strong> {fmtDate(r.payload.started)} · <strong>Lesson version:</strong> {r.payload.lesson.version} · <strong>Kit:</strong> {r.payload.kit}</p>}
+                                  {r.payload && <p><strong>Started:</strong> {fmtDate(r.payload.started)} · <strong>Lesson version:</strong> {r.payload.lesson.version} · <strong>Kit:</strong> {r.payload.kit}{r.save && <> · <strong>Save #{r.payload.n}</strong> — not a finished result{r.payload.summary?.label ? ` (${r.payload.summary.label})` : ''}</>}</p>}
+                                  {r.payload && Array.isArray(r.payload.resumes) && r.payload.resumes.length > 0 && (
+                                    <table className="syl-table" style={{ marginBottom: 10 }}><thead><tr><th>Picked up from save</th><th>Saved at</th><th>Resumed at</th><th>Into the run</th></tr></thead><tbody>
+                                      {r.payload.resumes.map((x, i) => <tr key={i}><td><code>{x.id}</code>{x.n ? ` (#${x.n})` : ''}</td><td>{fmtDate(x.savedAt)}</td><td>{fmtDate(x.resumedAt)}</td><td>{fmtDuration(x.savedSeconds)} · {x.savedEvents} events</td></tr>)}
+                                    </tbody></table>
+                                  )}
                                   {r.payload?.sections?.length > 0 && (
                                     <table className="syl-table"><thead><tr><th>Section</th><th>Result</th></tr></thead><tbody>
                                       {r.payload.sections.map((s, i) => <tr key={i}><td>{s.title}</td><td>{s.status != null ? s.status : `${s.earned}${s.possible != null ? ` / ${s.possible}` : ''}`}</td></tr>)}
@@ -277,7 +288,7 @@ export default function VerifyPage() {
                                 {r.payload && (
                                   <details>
                                     <summary>{r.payload.events.length} logged events · raw data</summary>
-                                    <pre>{JSON.stringify({ extra: r.payload.extra, events: r.payload.events, env: r.payload.env }, null, 1)}</pre>
+                                    <pre>{JSON.stringify(r.save ? { summary: r.payload.summary, extra: r.payload.extra, resumes: r.payload.resumes, events: r.payload.events, state: r.payload.state } : { extra: r.payload.extra, resumes: r.payload.resumes, events: r.payload.events, env: r.payload.env }, null, 1)}</pre>
                                   </details>
                                 )}
                               </div>
