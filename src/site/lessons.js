@@ -91,6 +91,22 @@ export const COURSES = [
             ],
           },
           {
+            slug: 'algebra-magic-tricks',
+            title: 'Algebra magic tricks',
+            description: 'Algebra 1. "Think of a number, double it, add 10, divide by 2, subtract your number — you got 5." Play the tricks, then find out why they always work: let $x$ be any number and write every step as an expression. If the $x$ cancels, everyone ends in the same place. Read minds by solving a trick backwards on the step calculator, fix broken tricks, and build a trick of your own to try on someone.',
+            md: 'lesson.md',
+            kind: 'lesson',
+            graded: true,
+            minutes: 50,
+            added: '2026-12-08',
+            tags: ['Algebra 1', 'algebra', 'expressions', 'variables', 'think of a number', 'magic tricks', 'mind reader', 'distributive property', 'combine like terms', 'dividing expressions', 'solving equations', 'working backwards', 'inverse operations', 'step calculator', 'fun'],
+            materials: [
+              { title: 'Mind reader', file: 'magic-tricks.html', kind: 'html', note: 'Play the tricks, see how they work with bags and counters, and build your own.' },
+              { title: 'Trick cards', file: 'trick-cards.md', kind: 'md', note: 'Six tricks to try on people, with the algebra for each one.' },
+              { title: 'Step calculator', file: 'calculator.html', kind: 'html', note: 'Solve any mind-reader equation move by move.' },
+            ],
+          },
+          {
             slug: 'solving-linear-equations',
             title: 'Solving linear equations',
             description: 'Every one-variable equation is a locked box, and the key is doing the same thing to both sides. Two-step equations, variables on both sides, distributing, and the two weird cases (no solution, all solutions) — with three checkpoints that count.',

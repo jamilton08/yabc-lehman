@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Step calculator — Mr. Cruz · The Lehman YABC</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500..900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
+<link rel="stylesheet" href="/lesson-kit/lesson.css" />
+<script src="/lesson-kit/yabc-calc.js"></script>
+<style>
+  .wrap { max-width: 900px; }
+  .tips { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 22px 0 0; }
+  .tips .card { margin: 0; padding: 14px 16px; font-size: 15px; }
+  .tips h3 { margin: 0 0 6px; font-size: 15px; }
+  .tips p { margin: 0; }
+  .print-row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+  @media print { .kicker, .lede, .tips, .print-row { display: none; } }
+</style>
+</head>
+<body class="math">
+<div class="wrap">
+  <p class="kicker">Math · Algebra magic tricks · Tool</p>
+  <h1>Step calculator</h1>
+  <p class="lede">Type any mind-reader equation and solve it move by move. Undo the steps in reverse order: the last thing they did is the first thing you undo. Your work is written down step by step, so you can copy or print it.</p>
+
+  <div id="calc"></div>
+  <div class="print-row"><button class="btn sm" type="button" onclick="window.print()">Print my work</button></div>
+
+  <div class="tips">
+    <div class="card"><h3>Open the parentheses</h3><p>Tap the number in front of the parentheses and pick <b>Distribute</b>, or press the <b>Distribute</b> button. Terms inside stay locked until you do.</p></div>
+    <div class="card"><h3>Or detach it</h3><p>If the parentheses are the whole side, like <code>3(x + 4) = 21</code>, you can divide both sides by the 3 instead.</p></div>
+    <div class="card"><h3>Then the usual</h3><p><b>Combine</b> like terms, move terms by doing the opposite to both sides, and detach the coefficient last.</p></div>
+    <div class="card"><h3>Keyboard</h3><p>Type <code>-3</code> or <code>/2</code> or <code>-2x</code>, then <kbd>Enter</kbd> does it to both sides. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes.</p></div>
+  </div>
+</div>
+<script>
+  YABCCalc.mount('#calc', {
+    mode: 'free', title: 'Any equation',
+    examples: ['10x + 6 = 76', '2(x + 4) = 30', '(x + 7)/2 = 9', '3(x - 2) + 5 = 26', '(2x + 10)/2 = 12', '5(x + 3) - 15 = 40'],
+  });
+</script>
+</body>
+</html>
